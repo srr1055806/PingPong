@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Ping Pong Tracker</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:wght@400;500&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --orange: #FF6B1A;
+    --orange-dark: #CC4A00;
+    --bg: #0A0A0F;
+    --surface: #13131A;
+    --surface2: #1C1C28;
+    --text: #F0EFE8;
+    --muted: #6B6B80;
+    --hit-color: #00E5A0;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  #app {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+
+  /* === HEADER === */
+  #header {
+    padding: 12px 16px 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    z-index: 10;
+  }
+
+  #title {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 22px;
+    letter-spacing: 2px;
+    color: var(--orange);
+  }
+
+  #status-pill {
+    font-size: 10px;
+    padding: 4px 10px;
+    border-radius: 20px;
+    background: var(--surface2);
+    color: var(--muted);
+    border: 0.5px solid #333;
+    transition: all 0.3s;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  #status-pill.active {
+    background: rgba(0,229,160,0.1);
+    color: var(--hit-color);
+    border-color: rgba(0,229,160,0.3);
+  }
+
+  /* === CAMERA VIEW === */
+  #camera-wrap {
+    position: relative;
+    flex: 1;
+    background: #000;
+    overflow: hidden;
+    min-height: 0;
+  }
+
+  #video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1);
+  }
+
+  #canvas-overlay {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Zone divider — draggable */
+  #zone-line {
+    position: absolute;
+    left: 0; right: 0;
+    height: 2px;
+    background: repeating-linear-gradient(
+      90deg,
+      var(--orange) 0px,
+      var(--orange) 12px,
+      transparent 12px,
+      transparent 20px
+    );
+    opacity: 0.85;
+    cursor: ns-resize;
+    touch-action: none;
+    z-index: 4;
+  }
+
+  #zone-line::before {
+    content: '';
+    position: absolute;
+    left: 0; right: 0;
+    top: -10px; bottom: -10px;
+  }
+
+  #zone-handle {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%) translateY(-50%);
+    width: 44px;
+    height: 20px;
+    border-radius: 10px;
+    background: var(--orange);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    cursor: ns-resize;
+    touch-action: none;
+    z-index: 5;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+  }
+
+  #zone-handle span {
+    display: block;
+    width: 2px;
+    height: 10px;
+    border-radius: 1px;
+    background: rgba(255,255,255,0.7);
+  }
+
+  #zone-label {
+    position: absolute;
+    right: 12px;
+    transform: translateY(-28px);
+    font-size: 9px;
+    letter-spacing: 1.5px;
+    color: var(--orange);
+    opacity: 0.9;
+    text-transform: uppercase;
+    pointer-events: none;
+    z-index: 4;
+  }
+
+  #zone-pct {
+    position: absolute;
+    left: 10px;
+    transform: translateY(-28px);
+    font-size: 9px;
+    letter-spacing: 1px;
+    color: var(--orange);
+    opacity: 0.7;
+    pointer-events: none;
+    z-index: 4;
+    font-family: 'DM Mono', monospace;
+  }
+
+  /* HIT flash overlay */
+  #hit-flash {
+    position: absolute;
+    inset: 0;
+    background: rgba(0,229,160,0.15);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.05s;
+  }
+
+  #hit-flash.flash {
+    opacity: 1;
+  }
+
+  /* Ball dot indicator */
+  #ball-dot {
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 2px solid var(--orange);
+    box-shadow: 0 0 10px var(--orange);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.1s;
+    top: 0; left: 0;
+  }
+
+  /* === BOTTOM PANEL === */
+  #bottom {
+    flex-shrink: 0;
+    background: var(--surface);
+    border-top: 0.5px solid #222;
+    padding: 12px 16px 20px;
+  }
+
+  #score-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+
+  #score-label {
+    font-size: 10px;
+    letter-spacing: 2px;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+
+  #score {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 72px;
+    line-height: 1;
+    color: var(--text);
+    transition: transform 0.1s, color 0.1s;
+  }
+
+  #score.pop {
+    transform: scale(1.15);
+    color: var(--hit-color);
+  }
+
+  #streak-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+    height: 16px;
+  }
+
+  #streak-label {
+    font-size: 10px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  #streak-dots {
+    display: flex;
+    gap: 4px;
+  }
+
+  .streak-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--surface2);
+    border: 0.5px solid #333;
+    transition: background 0.15s, border-color 0.15s;
+  }
+
+  .streak-dot.lit {
+    background: var(--orange);
+    border-color: var(--orange-dark);
+  }
+
+  #btn-row {
+    display: flex;
+    gap: 8px;
+  }
+
+  #btn-start {
+    flex: 1;
+    padding: 13px;
+    border-radius: 10px;
+    border: none;
+    background: var(--orange);
+    color: #fff;
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 18px;
+    letter-spacing: 2px;
+    cursor: pointer;
+    transition: background 0.15s, transform 0.1s;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  #btn-start:active { transform: scale(0.97); }
+  #btn-start.running { background: #333; color: var(--muted); }
+
+  #btn-reset {
+    width: 50px;
+    border-radius: 10px;
+    border: 0.5px solid #333;
+    background: var(--surface2);
+    color: var(--muted);
+    font-size: 18px;
+    cursor: pointer;
+    transition: background 0.15s;
+    -webkit-tap-highlight-color: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  #btn-reset:active { background: #2a2a3a; }
+
+  /* sensitivity slider area */
+  #settings-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+
+  #sens-label {
+    font-size: 9px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    white-space: nowrap;
+  }
+
+  #sens-slider {
+    flex: 1;
+    accent-color: var(--orange);
+    height: 2px;
+  }
+
+  #sens-val {
+    font-size: 10px;
+    color: var(--orange);
+    min-width: 20px;
+    text-align: right;
+  }
+
+  /* start screen */
+  #start-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    background: rgba(10,10,15,0.85);
+    z-index: 5;
+  }
+
+  #start-icon {
+    font-size: 48px;
+    margin-bottom: 4px;
+  }
+
+  #start-title {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 26px;
+    letter-spacing: 3px;
+    color: var(--text);
+  }
+
+  #start-sub {
+    font-size: 11px;
+    color: var(--muted);
+    text-align: center;
+    max-width: 240px;
+    line-height: 1.7;
+    letter-spacing: 0.5px;
+  }
+
+  /* calibration hint */
+  #cal-hint {
+    position: absolute;
+    bottom: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 10px;
+    color: var(--muted);
+    background: rgba(10,10,15,0.75);
+    padding: 4px 10px;
+    border-radius: 20px;
+    white-space: nowrap;
+    letter-spacing: 0.5px;
+    opacity: 0;
+    transition: opacity 0.5s;
+  }
+
+  #cal-hint.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="header">
+    <div id="title">PING TRACK</div>
+    <div id="status-pill">READY</div>
+  </div>
+
+  <div id="camera-wrap">
+    <video id="video" autoplay muted playsinline></video>
+    <canvas id="canvas-overlay"></canvas>
+    <div id="zone-line">
+      <div id="zone-handle"><span></span><span></span><span></span></div>
+    </div>
+    <div id="zone-label">HIT ZONE ▲</div>
+    <div id="zone-pct">40%</div>
+    <div id="ball-dot"></div>
+    <div id="hit-flash"></div>
+
+    <div id="start-overlay">
+      <div id="start-icon">🏓</div>
+      <div id="start-title">PING TRACK</div>
+      <div id="start-sub">Point your camera at the folded table.<br>Hit START and begin rallying!</div>
+    </div>
+
+    <div id="cal-hint">Hold ball in view to calibrate color</div>
+  </div>
+
+  <div id="bottom">
+    <div id="score-row">
+      <div>
+        <div id="score-label">SCORE</div>
+        <div id="score">0</div>
+      </div>
+      <div style="text-align:right">
+        <div id="score-label" style="margin-bottom:4px">BEST</div>
+        <div style="font-family:'Bebas Neue',sans-serif;font-size:32px;color:var(--muted)" id="best">0</div>
+      </div>
+    </div>
+
+    <div id="streak-row">
+      <div id="streak-label">STREAK</div>
+      <div id="streak-dots">
+        <div class="streak-dot" id="d0"></div>
+        <div class="streak-dot" id="d1"></div>
+        <div class="streak-dot" id="d2"></div>
+        <div class="streak-dot" id="d3"></div>
+        <div class="streak-dot" id="d4"></div>
+      </div>
+    </div>
+
+    <div id="settings-row">
+      <div id="sens-label">SENSITIVITY</div>
+      <input type="range" id="sens-slider" min="1" max="10" value="5" step="1">
+      <div id="sens-val">5</div>
+    </div>
+
+    <div id="btn-row">
+      <button id="btn-start">START</button>
+      <button id="btn-reset">↺</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const video = document.getElementById('video');
+const canvasEl = document.getElementById('canvas-overlay');
+const ctx = canvasEl.getContext('2d', { willReadFrequently: true });
+const ballDot = document.getElementById('ball-dot');
+const hitFlash = document.getElementById('hit-flash');
+const scoreEl = document.getElementById('score');
+const bestEl = document.getElementById('best');
+const statusPill = document.getElementById('status-pill');
+const btnStart = document.getElementById('btn-start');
+const btnReset = document.getElementById('btn-reset');
+const startOverlay = document.getElementById('start-overlay');
+const calHint = document.getElementById('cal-hint');
+const sensSlider = document.getElementById('sens-slider');
+const sensVal = document.getElementById('sens-val');
+
+let running = false;
+let score = 0;
+let best = 0;
+let streak = 0;
+let animId = null;
+let lastBallY = null;
+let lastBallX = null;
+let inHitZone = false;
+let hitCooldown = 0;
+let sensitivity = 5;
+
+// Color detection thresholds for orange/white ping pong ball
+// HSV ranges — will tune based on sensitivity
+let hueMin = 10, hueMax = 30; // orange
+let satMin = 0.5, satMax = 1.0;
+let valMin = 0.55, valMax = 1.0;
+
+const streakDots = [0,1,2,3,4].map(i => document.getElementById('d'+i));
+
+function updateStreakDots() {
+  streakDots.forEach((d, i) => {
+    d.classList.toggle('lit', i < (streak % 5));
+  });
+}
+
+function popScore() {
+  scoreEl.classList.remove('pop');
+  void scoreEl.offsetWidth;
+  scoreEl.classList.add('pop');
+  setTimeout(() => scoreEl.classList.remove('pop'), 200);
+}
+
+function flashHit() {
+  hitFlash.classList.add('flash');
+  setTimeout(() => hitFlash.classList.remove('flash'), 80);
+}
+
+function rgb2hsv(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  const d = max - min;
+  let h = 0, s = max === 0 ? 0 : d / max, v = max;
+  if (d !== 0) {
+    if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+    else if (max === g) h = ((b - r) / d + 2) / 6;
+    else h = ((r - g) / d + 4) / 6;
+  }
+  return [h * 360, s, v];
+}
+
+function getThresholds(sens) {
+  // higher sensitivity = wider hue range, lower saturation min
+  const hueRange = 10 + sens * 2;
+  const satLow = Math.max(0.15, 0.6 - sens * 0.04);
+  return { hMin: 10, hMax: 10 + hueRange, sMin: satLow, vMin: 0.45 };
+}
+
+function detectBall(imageData, w, h) {
+  const { hMin, hMax, sMin, vMin } = getThresholds(sensitivity);
+  const data = imageData.data;
+  let blobX = 0, blobY = 0, count = 0;
+  const step = 3; // sample every 3 pixels for perf
+
+  for (let y = 0; y < h; y += step) {
+    for (let x = 0; x < w; x += step) {
+      const idx = (y * w + x) * 4;
+      const r = data[idx], g = data[idx+1], b = data[idx+2];
+      const [hue, sat, val] = rgb2hsv(r, g, b);
+      if (hue >= hMin && hue <= hMax && sat >= sMin && val >= vMin) {
+        blobX += x; blobY += y; count++;
+      }
+    }
+  }
+  if (count < (4 - sensitivity * 0.2)) return null; // minimum blob size
+  return { x: blobX / count, y: blobY / count, size: count };
+}
+
+// Zone threshold — fraction of frame height (0=top, 1=bottom)
+let zoneFraction = 0.40;
+
+const zoneLine = document.getElementById('zone-line');
+const zoneLabel = document.getElementById('zone-label');
+const zonePct = document.getElementById('zone-pct');
+const cameraWrap = document.getElementById('camera-wrap');
+
+function setZone(fraction) {
+  zoneFraction = Math.min(0.85, Math.max(0.10, fraction));
+  const pct = (zoneFraction * 100).toFixed(0) + '%';
+  zoneLine.style.top = pct;
+  zoneLabel.style.top = pct;
+  zonePct.style.top = pct;
+  zonePct.textContent = (zoneFraction * 100).toFixed(0) + '%';
+}
+
+setZone(0.40);
+
+function getY(e) {
+  const touch = e.touches ? e.touches[0] : e;
+  const rect = cameraWrap.getBoundingClientRect();
+  return (touch.clientY - rect.top) / rect.height;
+}
+
+let dragging = false;
+
+function onDragStart(e) {
+  e.preventDefault();
+  dragging = true;
+  document.addEventListener('mousemove', onDragMove, { passive: false });
+  document.addEventListener('mouseup', onDragEnd);
+  document.addEventListener('touchmove', onDragMove, { passive: false });
+  document.addEventListener('touchend', onDragEnd);
+}
+
+function onDragMove(e) {
+  if (!dragging) return;
+  e.preventDefault();
+  setZone(getY(e));
+}
+
+function onDragEnd() {
+  dragging = false;
+  document.removeEventListener('mousemove', onDragMove);
+  document.removeEventListener('mouseup', onDragEnd);
+  document.removeEventListener('touchmove', onDragMove);
+  document.removeEventListener('touchend', onDragEnd);
+}
+
+zoneLine.addEventListener('mousedown', onDragStart);
+zoneLine.addEventListener('touchstart', onDragStart, { passive: false });
+
+function hitZoneThreshold(h) {
+  return h * zoneFraction;
+}
+
+let frameCount = 0;
+function processFrame() {
+  if (!running) return;
+  animId = requestAnimationFrame(processFrame);
+  frameCount++;
+  if (frameCount % 2 !== 0) return; // process every other frame for perf
+
+  const W = canvasEl.width;
+  const H = canvasEl.height;
+
+  ctx.drawImage(video, 0, 0, W, H);
+  const imageData = ctx.getImageData(0, 0, W, H);
+
+  // Clear canvas
+  ctx.clearRect(0, 0, W, H);
+
+  const ball = detectBall(imageData, W, H);
+
+  if (hitCooldown > 0) hitCooldown--;
+
+  if (ball) {
+    const bx = W - ball.x; // mirror to match mirrored video
+    const by = ball.y;
+
+    // Draw ball indicator
+    ballDot.style.left = bx + 'px';
+    ballDot.style.top = by + 'px';
+    ballDot.style.opacity = '1';
+
+    // Trail
+    ctx.beginPath();
+    ctx.arc(bx, by, Math.min(20, 8 + ball.size * 0.3), 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255,107,26,0.5)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    const zoneY = hitZoneThreshold(H);
+    const nowInZone = by < zoneY;
+
+    // Detect entry into hit zone from below (ball crosses up)
+    if (nowInZone && !inHitZone && lastBallY !== null && lastBallY > zoneY && hitCooldown === 0) {
+      score++;
+      streak++;
+      if (score > best) { best = score; bestEl.textContent = best; }
+      scoreEl.textContent = score;
+      popScore();
+      flashHit();
+      updateStreakDots();
+      hitCooldown = 15; // ~0.5s at 30fps
+
+      statusPill.textContent = 'HIT! +1';
+      statusPill.classList.add('active');
+      setTimeout(() => {
+        statusPill.textContent = 'TRACKING';
+        statusPill.classList.add('active');
+      }, 600);
+    }
+
+    inHitZone = nowInZone;
+    lastBallY = by;
+    lastBallX = bx;
+  } else {
+    ballDot.style.opacity = '0';
+    if (lastBallY !== null) {
+      lastBallY = null;
+      inHitZone = false;
+    }
+  }
+}
+
+async function startTracking() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false
+    });
+    video.srcObject = stream;
+    await video.play();
+
+    video.addEventListener('loadedmetadata', () => {
+      const rect = canvasEl.parentElement.getBoundingClientRect();
+      canvasEl.width = rect.width;
+      canvasEl.height = rect.height;
+    });
+
+    running = true;
+    startOverlay.style.display = 'none';
+    btnStart.textContent = 'STOP';
+    btnStart.classList.add('running');
+    statusPill.textContent = 'TRACKING';
+    statusPill.classList.add('active');
+
+    setTimeout(() => {
+      calHint.classList.add('show');
+      setTimeout(() => calHint.classList.remove('show'), 3000);
+    }, 1500);
+
+    processFrame();
+  } catch (e) {
+    alert('Camera access denied. Please allow camera permissions and try again.');
+  }
+}
+
+function stopTracking() {
+  running = false;
+  if (animId) cancelAnimationFrame(animId);
+  if (video.srcObject) {
+    video.srcObject.getTracks().forEach(t => t.stop());
+    video.srcObject = null;
+  }
+  btnStart.textContent = 'START';
+  btnStart.classList.remove('running');
+  statusPill.textContent = 'STOPPED';
+  statusPill.classList.remove('active');
+  ballDot.style.opacity = '0';
+  ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+}
+
+btnStart.addEventListener('click', () => {
+  if (!running) startTracking();
+  else stopTracking();
+});
+
+btnReset.addEventListener('click', () => {
+  score = 0; streak = 0;
+  scoreEl.textContent = '0';
+  updateStreakDots();
+  inHitZone = false;
+  lastBallY = null;
+  hitCooldown = 0;
+});
+
+sensSlider.addEventListener('input', () => {
+  sensitivity = parseInt(sensSlider.value);
+  sensVal.textContent = sensitivity;
+});
+
+// Resize canvas on resize
+window.addEventListener('resize', () => {
+  if (running) {
+    const rect = canvasEl.parentElement.getBoundingClientRect();
+    canvasEl.width = rect.width;
+    canvasEl.height = rect.height;
+  }
+});
+
+updateStreakDots();
+</script>
+</body>
+</html>
